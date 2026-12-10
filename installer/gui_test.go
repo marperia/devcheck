@@ -3,8 +3,10 @@
 package main
 
 import (
+	"io/fs"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
@@ -41,7 +43,18 @@ func walkObjects(obj fyne.CanvasObject, visit func(fyne.CanvasObject)) {
 func TestSwitchLanguagePreservesSelection(t *testing.T) {
 	a := test.NewApp()
 	a.Preferences().SetString("language", "ru")
-	e, err := engine()
+	assets := fstest.MapFS{}
+	for _, name := range []string{"profiles.json", "dependencies.json"} {
+		data, err := fs.ReadFile(embedded, "assets/"+name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		assets[name] = &fstest.MapFile{Data: data}
+	}
+	for _, name := range []string{"devcheck-linux-amd64", "devcheck-windows-amd64.exe"} {
+		assets["payload/"+name] = &fstest.MapFile{Data: []byte("test diagnostic payload")}
+	}
+	e, err := NewEngine(assets)
 	if err != nil {
 		t.Fatal(err)
 	}

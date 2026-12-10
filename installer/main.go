@@ -11,8 +11,8 @@ import (
 	"strings"
 )
 
-// Assets are prepared by build-installer.sh from the canonical repository
-// configuration, launchers and freshly compiled diagnostic binaries.
+// The payload is prepared by scripts/build-payload.sh. Other assets are the canonical repository
+// configuration and launchers.
 //
 //go:embed all:assets
 var embedded embed.FS

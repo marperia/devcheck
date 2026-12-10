@@ -15,9 +15,10 @@ The graphical toolkit builder is written in Go + Fyne.
 ### Preparing the toolkit
 
 ```sh
-./build-installer.sh
-./dist/devcheck-installer-linux-amd64
+./start.sh
 ```
+
+On Windows, double-click `start.bat`; on macOS, use `start.command`. The launcher selects a prebuilt executable from [installers/](installers/README.md).
 
 The installer embeds seven diagnostic binaries, profiles and launcher scripts.
 Neither Python nor Go is required to run it.
@@ -27,15 +28,15 @@ The builder does not format USB drives or overwrite existing directories.
 Use the RU / EN selector in the window header to switch the interface language. The selected language is remembered. The CLI uses the same Go engine; add `--lang en` or `--lang ru` to choose the message language:
 
 ```sh
-./build.sh --list
-./build.sh --profile full --plan
-./build.sh --profile linux --arch amd64 --out /media/usb/devcheck
-./build.sh --profile desktop --arch amd64 --cache "$PWD/tools" --offline --out dist/desktop
-./build.sh --verify dist/desktop
+./start.sh --list
+./start.sh --profile full --plan
+./start.sh --profile linux --arch amd64 --out /media/usb/devcheck
+./start.sh --profile desktop --arch amd64 --cache "$PWD/tools" --offline --out dist/desktop
+./start.sh --verify dist/desktop
 ```
 
 The installer can also be run directly with the same arguments.
-On Windows, the `build.ps1` wrapper is available after building the installer.
+On Windows, pass the same arguments to `start.bat`.
 Use `--os linux,windows10,windows11 --modules system,hardware,network` to specify a custom combination.
 `--offline` disables tool downloads.
 `--allow-incomplete` saves an explicitly marked partial toolkit and returns a nonzero exit code. Verification of an incomplete toolkit fails.
@@ -56,8 +57,8 @@ Reports may contain personal information. The SH/BAT fallback produces TXT only.
 
 ### Components and compatibility
 
-`profiles.json` defines profiles and supported combinations.
-`dependencies.json` lists portable tool sources.
+`installer/assets/profiles.json` defines profiles and supported combinations.
+`installer/assets/dependencies.json` lists portable tool sources.
 The builder records versions, sources and SHA-256 file hashes in manifests.
 Debian packages are downloaded with apt-get and extracted with dpkg-deb;
 preparing Windows smartctl requires 7-Zip. Known archive hashes are checked automatically. If no pinned hash is available, the builder downloads over HTTPS and records the actual SHA-256, without independently verifying the archive against a known hash. `--adb-sha256 HASH` is optional in the CLI.
@@ -79,23 +80,23 @@ Modules determine toolkit contents but do not yet restrict the checks performed.
 ```sh
 go test ./...
 (cd installer && go test -tags cli ./...)
-./build.sh                    # seven local binaries in bin/
-./build-installer.sh --cli-only
-./build-installer.sh          # GUI in dist/
+./scripts/build-diagnostics.sh  # local diagnostic toolkit in dist/diagnostics/
+./scripts/build-installer.sh --cli-only
+./scripts/build-installer.sh    # GUI in installers/
+./scripts/build-all.sh          # all desktop targets with available toolchains
 ```
 
 Building the Linux GUI requires a C compiler and OpenGL/X11 headers.
 Windows requires MinGW. See https://docs.fyne.io/started/quick/.
 The current Debian development environment uses a local sysroot in
 `.installer-build/sysroot/` without installing system packages.
-The Linux GUI depends on system graphics libraries; the Windows GUI has not been built yet.
+The Linux GUI depends on system graphics libraries. For cross-builds, specify `--target OS-ARCH` and provide a suitable C compiler through `CC`. The macOS workflow builds both Intel and Apple Silicon versions. See [installer availability](installers/README.md).
 
 APK sources are in `android/`. JDK 17, Gradle 8.9 and Android SDK 35 are required.
 From the `android` directory, run `gradle :app:assembleDebug`.
 The APK has not been built and API 19+ compatibility has not been tested.
 
-`bin/`, `dist/`, `tools/`, `reports/` and generated installer assets
-are excluded from Git. A license for the project's own code has not been selected yet.
+GUI executables in `installers/` are tracked in Git. `dist/`, `tools/`, `reports/` and generated diagnostic payloads are excluded from Git. A license for the project's own code has not been selected yet.
 
 ---
 
@@ -111,9 +112,10 @@ are excluded from Git. A license for the project's own code has not been selecte
 ### Подготовка комплекта
 
 ```sh
-./build-installer.sh
-./dist/devcheck-installer-linux-amd64
+./start.sh
 ```
+
+В Windows запустите `start.bat`, в macOS — `start.command`. Скрипт автоматически выбирает готовый бинарник из [installers/](installers/README.md).
 
 В готовом установщике уже находятся семь диагностических бинарников,
 профили и скрипты запуска. Python и Go для его запуска не нужны.
@@ -124,15 +126,15 @@ are excluded from Git. A license for the project's own code has not been selecte
 Переключатель RU / EN в шапке окна меняет язык интерфейса и запоминает выбор. Тот же Go-движок используется в CLI; язык сообщений можно задать флагом `--lang en` или `--lang ru`:
 
 ```sh
-./build.sh --list
-./build.sh --profile full --plan
-./build.sh --profile linux --arch amd64 --out /media/usb/devcheck
-./build.sh --profile desktop --arch amd64 --cache "$PWD/tools" --offline --out dist/desktop
-./build.sh --verify dist/desktop
+./start.sh --list
+./start.sh --profile full --plan
+./start.sh --profile linux --arch amd64 --out /media/usb/devcheck
+./start.sh --profile desktop --arch amd64 --cache "$PWD/tools" --offline --out dist/desktop
+./start.sh --verify dist/desktop
 ```
 
 Можно запускать установщик напрямую с теми же аргументами.
-В Windows после сборки установщика доступна обёртка `build.ps1`.
+В Windows те же аргументы принимает `start.bat`.
 `--os linux,windows10,windows11 --modules system,hardware,network`
 задаёт собственную комбинацию. `--offline` запрещает загрузку утилит.
 `--allow-incomplete` сохраняет частичный комплект с явной пометкой
@@ -159,8 +161,8 @@ SH/BAT-резерв формирует только TXT.
 
 ### Состав и совместимость
 
-`profiles.json` — профили и поддерживаемые комбинации.
-`dependencies.json` — источники переносимых утилит.
+`installer/assets/profiles.json` — профили и поддерживаемые комбинации.
+`installer/assets/dependencies.json` — источники переносимых утилит.
 Сборщик сохраняет версии, источники и SHA-256 файлов в манифестах.
 Debian-пакеты загружаются через apt-get и извлекаются через dpkg-deb;
 Windows smartctl при подготовке требует 7-Zip. Известные контрольные суммы проверяются автоматически. Если эталонная сумма не задана, архив скачивается по HTTPS, а фактический SHA-256 сохраняется без независимой сверки с эталоном. В CLI можно дополнительно указать `--adb-sha256 HASH`.
@@ -182,20 +184,20 @@ ADB в каталоге зависимостей доступен для Linux �
 ```sh
 go test ./...
 (cd installer && go test -tags cli ./...)
-./build.sh                    # семь локальных бинарников в bin/
-./build-installer.sh --cli-only
-./build-installer.sh          # GUI в dist/
+./scripts/build-diagnostics.sh  # локальная диагностика в dist/diagnostics/
+./scripts/build-installer.sh --cli-only
+./scripts/build-installer.sh    # GUI в installers/
+./scripts/build-all.sh          # все цели с доступными компиляторами
 ```
 
 Для компиляции GUI на Linux нужны C-компилятор и заголовки OpenGL/X11.
 Для Windows — MinGW. См. https://docs.fyne.io/started/quick/.
 На текущем Debian используется локальный sysroot в `.installer-build/sysroot/`
 без установки системных пакетов. Готовый Linux GUI зависит от системных
-графических библиотек; Windows GUI пока не собран.
+графических библиотек. Для кросс-компиляции укажите `--target OS-ARCH` и подходящий компилятор в `CC`. Для macOS есть отдельный процесс сборки Intel и Apple Silicon. См. [готовые установщики](installers/README.md).
 
 APK: исходники в `android/`. Требуются JDK 17, Gradle 8.9, Android SDK 35.
 Из каталога `android`: `gradle :app:assembleDebug`.
 APK пока не собран и совместимость API 19+ не проверена.
 
-`bin/`, `dist/`, `tools/`, `reports/` и сгенерированные ресурсы
-установщика исключены из Git. Лицензия на собственный код пока не выбрана.
+Готовые GUI-бинарники в `installers/` хранятся в Git. `dist/`, `tools/`, `reports/` и сгенерированные диагностические бинарники исключены из Git. Лицензия на собственный код пока не выбрана.

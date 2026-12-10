@@ -1,0 +1,43 @@
+name: Build macOS installers
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: darwin-amd64
+            runner: macos-15-intel
+          - target: darwin-arm64
+            runner: macos-15
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    env:
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.24.4'
+          cache-dependency-path: installer/go.sum
+      - name: Build and verify native installer
+        shell: bash
+        run: |
+          set -euo pipefail
+          go test ./...
+          sh scripts/build-installer.sh --target "$TARGET"
+          exe="installers/devcheck-installer-$TARGET"
+          codesign --force --sign - "$exe"
+          codesign --verify "$exe"
+          file "$exe"
+          ./start.sh --lang en --list
+          tar -czf "$RUNNER_TEMP/$TARGET.tar.gz" -C installers "devcheck-installer-$TARGET"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.target }}
+          path: ${{ runner.temp }}/${{ matrix.target }}.tar.gz
+          if-no-files-found: error
+          retention-days: 7
