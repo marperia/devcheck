@@ -3,3 +3,10 @@
 /__pycache__/
 /dist/
 /bin/
+
+/.installer-build/
+/installer/assets/payload/
+/installer/assets/*.json
+/installer/assets/*.sh
+/installer/assets/*.bat
+/installer/assets/*.ps1
