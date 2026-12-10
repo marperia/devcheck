@@ -41,3 +41,24 @@ sh scripts/build-all.sh
 For macOS, use the manual **Build macOS installers** GitHub Actions workflow
 or a Mac with Xcode command-line tools. Cross-compiling other platforms
 requires the corresponding C compiler and graphics development libraries.
+
+## Available binaries / Готовые бинарники
+| OS / ОС | CPU | File / Файл | Size / Размер |
+|---|---|---|---:|
+| Linux | x86 | [`devcheck-installer-linux-386`](devcheck-installer-linux-386) | 49.2 MiB |
+| Linux | x64 | [`devcheck-installer-linux-amd64`](devcheck-installer-linux-amd64) | 48.3 MiB |
+| Linux | ARM64 | [`devcheck-installer-linux-arm64`](devcheck-installer-linux-arm64) | 48.8 MiB |
+| Linux | ARMv7 | [`devcheck-installer-linux-armv7`](devcheck-installer-linux-armv7) | 47.9 MiB |
+| Windows 10/11 | x86 | [`devcheck-installer-windows-386.exe`](devcheck-installer-windows-386.exe) | 47.7 MiB |
+| Windows 10/11 | x64 | [`devcheck-installer-windows-amd64.exe`](devcheck-installer-windows-amd64.exe) | 48.0 MiB |
+| Windows 10/11 | ARM64 | [`devcheck-installer-windows-arm64.exe`](devcheck-installer-windows-arm64.exe) | 46.7 MiB |
+| macOS | Intel x64 | [`devcheck-installer-darwin-amd64`](devcheck-installer-darwin-amd64) | 48.0 MiB |
+| macOS | Apple Silicon | [`devcheck-installer-darwin-arm64`](devcheck-installer-darwin-arm64) | 47.1 MiB |
+
+Total / Всего: 431.8 MiB. Verify file integrity with `sha256sum -c SHA256SUMS` from this directory.
+
+Linux x64: tested locally through the root launcher and an offline diagnostic bundle. macOS: both binaries built, ad-hoc signed and CLI-tested on native GitHub-hosted runners. All other targets: cross-compiled; GUI operation on physical target devices has not yet been verified.
+
+Linux x64: проверен локальный запуск и сборка автономного комплекта. macOS: обе сборки с подписью ad-hoc и проверкой CLI на нативных раннерах GitHub. Остальные цели проверены компиляцией; работа GUI на реальных устройствах пока не проверена.
+
+Third-party licenses / Лицензии сторонних компонентов: [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).
