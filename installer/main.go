@@ -37,7 +37,6 @@ func cli(e *Engine, args []string) error {
 	verify := f.String("verify", "", "Verify existing bundle directory")
 	offline := f.Bool("offline", false, "Use only cached dependencies")
 	partial := f.Bool("allow-incomplete", false, "Save explicitly incomplete bundle")
-	unpinned := f.Bool("allow-unpinned", false, "Allow unpinned HTTPS downloads")
 	sha := f.String("adb-sha256", "", "Expected SHA-256 for ADB without a pinned hash")
 	if err := f.Parse(args); err != nil {
 		return err
@@ -56,7 +55,7 @@ func cli(e *Engine, args []string) error {
 		fmt.Printf("Проверено %d файлов; ограничений: %d\n", len(m.Files), len(m.Limitations))
 		return nil
 	}
-	o := Options{Profiles: parseList(*profile), Systems: parseList(*systems), Architectures: parseList(*arch), Modules: parseList(*modules), Out: *out, Cache: *cache, Offline: *offline, AllowIncomplete: *partial, AllowUnpinned: *unpinned, Hashes: map[string]string{"adb": strings.TrimSpace(*sha)}}
+	o := Options{Profiles: parseList(*profile), Systems: parseList(*systems), Architectures: parseList(*arch), Modules: parseList(*modules), Out: *out, Cache: *cache, Offline: *offline, AllowIncomplete: *partial, Hashes: map[string]string{"adb": strings.TrimSpace(*sha)}}
 	if *plan {
 		p, err := e.Plan(o)
 		if err != nil {

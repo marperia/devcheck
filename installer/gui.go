@@ -17,22 +17,31 @@ import (
 )
 
 var profileLabels = map[string]string{
-	"desktop":        "Компьютеры — Linux + Windows 10/11",
-	"full":           "Полный комплект",
-	"linux":          "Linux",
-	"windows-modern": "Windows 10/11",
-	"windows7":       "Windows 7",
-	"macos":          "macOS",
-	"android-native": "Android / Android TV — APK",
-	"windows-mobile": "Телефоны из Windows",
-	"linux-mobile":   "Телефоны из Linux",
-	"macos-mobile":   "Телефоны из macOS",
-	"routers":        "Роутеры",
-	"rescue":         "Загрузочная диагностика",
-	"custom":         "Свой набор",
+	"desktop":        "ПК и ноутбуки с Linux или Windows 10/11",
+	"full":           "Все платформы и устройства",
+	"linux":          "ПК и ноутбуки с Linux",
+	"windows-modern": "ПК и ноутбуки с Windows 10/11",
+	"windows7":       "ПК и ноутбуки с Windows 7",
+	"macos":          "Компьютеры Mac с macOS",
+	"android-native": "Android и TV — запуск прямо на устройстве (APK)",
+	"windows-mobile": "Android и iPhone через ПК с Windows",
+	"linux-mobile":   "Android и iPhone через ПК с Linux",
+	"macos-mobile":   "Android и iPhone через Mac",
+	"routers":        "Роутеры — способ запуска ещё не реализован",
+	"rescue":         "ПК без работающей ОС — загрузочная диагностика",
+	"custom":         "Выбрать платформы и задачи вручную",
 }
-var systemLabels = map[string]string{"linux": "Linux", "windows-modern": "Windows 10/11", "windows7": "Windows 7", "macos": "macOS", "android-native": "Android / TV", "routers": "Роутеры", "rescue": "Загрузочная диагностика"}
-var moduleLabels = map[string]string{"system": "Система", "hardware": "Оборудование", "network": "Сеть", "android": "Android через ADB", "ios": "iOS через USB", "native": "Приложение APK", "benchmarks": "Нагрузочные тесты", "routers": "Роутеры", "rescue": "Загрузочные образы"}
+var systemLabels = map[string]string{
+	"linux": "Linux на ПК", "windows-modern": "Windows 10/11 на ПК", "windows7": "Windows 7 на ПК",
+	"macos": "macOS на Mac", "android-native": "Android / TV (APK)",
+	"routers": "Роутер (планируется)", "rescue": "Загрузка с флешки (планируется)",
+}
+var moduleLabels = map[string]string{
+	"system": "ОС самого устройства запуска", "hardware": "Оборудование устройства запуска",
+	"network": "Сеть устройства запуска", "android": "Подключённый Android (ADB)",
+	"ios": "Подключённый iPhone / iPad (USB)", "native": "Сам Android / TV (APK)",
+	"benchmarks": "Нагрузочные тесты", "routers": "Роутеры", "rescue": "ПК без работающей ОС",
+}
 var archLabels = map[string]string{"386": "x86 (32 бита)", "amd64": "x64", "arm64": "ARM64", "armv7": "ARMv7"}
 
 func labels(keys []string, m map[string]string) []string {
@@ -56,9 +65,16 @@ func keys(values []string, m map[string]string) []string {
 }
 func planText(p Plan) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "Цели сборки: %d\n\n", len(p.Targets))
+	fmt.Fprintf(&b, "Варианты запуска: %d\n\n", len(p.Targets))
 	for _, t := range p.Targets {
-		fmt.Fprintf(&b, "%s · %s\nМодули: %s\nУтилиты: %s\n\n", t.Platform, t.Target, strings.Join(t.Modules, ", "), strings.Join(t.Tools, ", "))
+		_, arch, _ := strings.Cut(t.Target, "-")
+		tools := strings.Join(t.Tools, ", ")
+		if tools == "" {
+			tools = "встроенная диагностика и штатные средства ОС"
+		}
+		fmt.Fprintf(&b, "Где запускается: %s (%s)\n", systemLabels[t.Platform], archLabels[arch])
+		fmt.Fprintf(&b, "Что диагностируем: %s\n", strings.Join(labels(t.Modules, moduleLabels), "; "))
+		fmt.Fprintf(&b, "Дополнительные программы: %s\n\n", tools)
 	}
 	if len(p.Blockers) > 0 {
 		b.WriteString("НЕ РЕАЛИЗОВАНО / ОТСУТСТВУЕТ\n")
@@ -75,6 +91,11 @@ func planText(p Plan) string {
 	}
 	return b.String()
 }
+func explanation(s string) *widget.Label {
+	l := widget.NewLabel(s)
+	l.Wrapping = fyne.TextWrapWord
+	return l
+}
 func gui(e *Engine) error {
 	a := app.NewWithID("org.devcheck.installer")
 	w := a.NewWindow("Devcheck — подготовка диагностической флешки")
@@ -85,23 +106,18 @@ func gui(e *Engine) error {
 	out.SetPlaceHolder("Новый каталог на флешке или диске")
 	cache := widget.NewEntry()
 	cache.SetText(DefaultCache())
-	sha := widget.NewEntry()
-	sha.SetPlaceHolder("SHA-256 для ADB без закреплённой суммы")
-	offline := widget.NewCheck("Без сети (из кеша)", nil)
+	offline := widget.NewCheck("Не скачивать недостающие программы", nil)
 	partial := widget.NewCheck("Разрешить неполный комплект", nil)
-	unpinned := widget.NewCheck("Разрешить HTTPS без закреплённого SHA-256", nil)
 	profiles := widget.NewSelect(labels([]string{"desktop", "full", "linux", "windows-modern", "windows7", "macos", "android-native", "windows-mobile", "linux-mobile", "macos-mobile", "routers", "rescue", "custom"}, profileLabels), nil)
 	systems := widget.NewCheckGroup(labels([]string{"linux", "windows-modern", "windows7", "macos", "android-native", "routers", "rescue"}, systemLabels), nil)
 	modules := widget.NewCheckGroup(labels([]string{"system", "hardware", "network", "android", "ios", "native", "benchmarks", "routers", "rescue"}, moduleLabels), nil)
 	arches := widget.NewCheckGroup(labels([]string{"386", "amd64", "arm64", "armv7"}, archLabels), nil)
 	arches.SetSelected([]string{archLabels["amd64"]})
-	plan := widget.NewMultiLineEntry()
-	plan.Wrapping = fyne.TextWrapWord
-	plan.Disable()
-	log := widget.NewMultiLineEntry()
-	log.Wrapping = fyne.TextWrapWord
-	log.Disable()
-	tabs := container.NewAppTabs(container.NewTabItem("План и ограничения", plan), container.NewTabItem("Журнал", log))
+	plan := explanation("")
+	log := explanation("")
+	planScroll := container.NewVScroll(plan)
+	logScroll := container.NewVScroll(log)
+	tabs := container.NewAppTabs(container.NewTabItem("План и ограничения", planScroll), container.NewTabItem("Журнал", logScroll))
 	progress := widget.NewProgressBarInfinite()
 	progress.Hide()
 	var build, verify *widget.Button
@@ -115,15 +131,15 @@ func gui(e *Engine) error {
 		return "desktop"
 	}
 	options := func() (Options, error) {
-		o := Options{Architectures: keys(arches.Selected, archLabels), Out: strings.TrimSpace(out.Text), Cache: strings.TrimSpace(cache.Text), Offline: offline.Checked, AllowIncomplete: partial.Checked, AllowUnpinned: unpinned.Checked, Hashes: map[string]string{"adb": strings.TrimSpace(sha.Text)}}
+		o := Options{Architectures: keys(arches.Selected, archLabels), Out: strings.TrimSpace(out.Text), Cache: strings.TrimSpace(cache.Text), Offline: offline.Checked, AllowIncomplete: partial.Checked}
 		if len(o.Architectures) == 0 {
-			return o, fmt.Errorf("Выберите архитектуру")
+			return o, fmt.Errorf("Выберите архитектуру устройства запуска")
 		}
 		if selectedProfile() == "custom" {
 			o.Systems = keys(systems.Selected, systemLabels)
 			o.Modules = keys(modules.Selected, moduleLabels)
 			if len(o.Systems) == 0 || len(o.Modules) == 0 {
-				return o, fmt.Errorf("Выберите ОС и модули")
+				return o, fmt.Errorf("Выберите, где запускается диагностика и что диагностируем")
 			}
 		} else {
 			o.Profiles = []string{selectedProfile()}
@@ -146,7 +162,12 @@ func gui(e *Engine) error {
 			build.Disable()
 			return
 		}
-		plan.SetText(planText(p))
+		text := planText(p)
+		if o.Offline {
+			text += "\nПодготовка без загрузок: все дополнительные программы должны уже быть в папке хранения.\n"
+		}
+		plan.SetText(text)
+		planScroll.ScrollToTop()
 		if len(p.Targets) == 0 || (len(p.Blockers) > 0 && !o.AllowIncomplete) || o.Out == "" {
 			build.Disable()
 		} else {
@@ -172,7 +193,7 @@ func gui(e *Engine) error {
 	}
 	outButton := widget.NewButton("Обзор…", func() { choose(out, true) })
 	cacheButton := widget.NewButton("Обзор…", func() { choose(cache, false) })
-	controls := []fyne.Disableable{profiles, systems, modules, arches, out, cache, sha, offline, partial, unpinned, outButton, cacheButton}
+	controls := []fyne.Disableable{profiles, systems, modules, arches, out, cache, offline, partial, outButton, cacheButton}
 	apply := func() {
 		updating = true
 		name := selectedProfile()
@@ -221,8 +242,7 @@ func gui(e *Engine) error {
 		fyne.Do(func() {
 			lines = append(lines, s)
 			log.SetText(strings.Join(lines, "\n"))
-			log.CursorRow = len(strings.Split(log.Text, "\n")) - 1
-			log.Refresh()
+			logScroll.ScrollToBottom()
 		})
 	}
 	build = widget.NewButton("Собрать комплект", func() {
@@ -283,13 +303,30 @@ func gui(e *Engine) error {
 	arches.OnChanged = func([]string) { refresh() }
 	out.OnChanged = func(string) { refresh() }
 	partial.OnChanged = func(bool) { refresh() }
+	offline.OnChanged = func(bool) { refresh() }
 	profiles.SetSelected(profileLabels["desktop"])
 	title := widget.NewLabelWithStyle("devcheck", fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
-	subtitle := widget.NewLabel("Один раз подготовьте комплект, затем диагностируйте устройства без загрузки зависимостей.")
+	subtitle := widget.NewLabel("Сейчас вы готовите комплект. Позже запускайте диагностику на выбранных ниже устройствах — интернет для неё не нужен.")
 	subtitle.Wrapping = fyne.TextWrapWord
-	form := widget.NewForm(widget.NewFormItem("Профиль", profiles), widget.NewFormItem("Каталог комплекта", container.NewBorder(nil, nil, nil, outButton, out)), widget.NewFormItem("Кеш утилит", container.NewBorder(nil, nil, nil, cacheButton, cache)), widget.NewFormItem("SHA-256 ADB", sha))
-	choices := container.NewGridWithColumns(3, container.NewVBox(widget.NewLabelWithStyle("ОС запуска", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}), systems), container.NewVBox(widget.NewLabelWithStyle("Архитектуры", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}), arches), container.NewVBox(widget.NewLabelWithStyle("Модули", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}), modules))
-	top := container.NewVBox(title, subtitle, widget.NewSeparator(), form, choices, container.NewHBox(offline, partial), unpinned)
+	form := widget.NewForm(
+		widget.NewFormItem("Готовый профиль", profiles),
+		widget.NewFormItem("Куда сохранить комплект", container.NewBorder(nil, nil, nil, outButton, out)),
+		widget.NewFormItem("Папка хранения скачанных программ", container.NewVBox(container.NewBorder(nil, nil, nil, cacheButton, cache), explanation("На компьютере подготовки. Уже скачанные программы повторно не загружаются; нужные копируются в готовый комплект."))),
+	)
+	heading := func(text string) *widget.Label {
+		l := widget.NewLabelWithStyle(text, fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
+		l.Wrapping = fyne.TextWrapWord
+		return l
+	}
+	choices := container.NewGridWithColumns(3,
+		container.NewVBox(heading("Где запускается диагностика"), systems),
+		container.NewVBox(heading("Архитектура устройства запуска"), arches),
+		container.NewVBox(heading("Что диагностируем"), modules),
+	)
+	top := container.NewVBox(title, subtitle, widget.NewSeparator(), form, choices, offline,
+		explanation("При включении используются только ранее скачанные программы. Если нужной программы нет, сборка не завершится."),
+		partial)
+
 	bottom := container.NewVBox(status, progress, container.NewHBox(layout.NewSpacer(), verify, build))
 	configScroll := container.NewVScroll(top)
 	split := container.NewVSplit(configScroll, tabs)

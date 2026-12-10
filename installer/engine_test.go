@@ -2,6 +2,10 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -71,5 +75,45 @@ func TestMissingCacheDoesNotPublish(t *testing.T) {
 	}
 	if _, err = os.Stat(out); !os.IsNotExist(err) {
 		t.Fatal("incomplete directory published")
+	}
+}
+
+func TestDownloadOptionalSHA256(t *testing.T) {
+	payload := []byte("test archive")
+	expected := fmt.Sprintf("%x", sha256.Sum256(payload))
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(payload) }))
+	defer server.Close()
+	e := fakeEngine(t)
+	e.HTTPTransport = server.Client().Transport
+	for _, tc := range []struct {
+		name, pin, override string
+		wantErr             bool
+	}{
+		{"no pinned hash", "", "", false},
+		{"known hash", expected, "", false},
+		{"incorrect known hash", fmt.Sprintf("%064d", 0), "", true},
+		{"optional explicit hash", "", expected, false},
+		{"cannot override known hash", expected, fmt.Sprintf("%064d", 0), true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := Dependency{Name: "adb", URL: server.URL, SHA256: tc.pin}
+			sum, verification, err := e.download(context.Background(), d, filepath.Join(t.TempDir(), "archive"), Options{Hashes: map[string]string{"adb": tc.override}})
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if tc.wantErr {
+				return
+			}
+			if sum != expected {
+				t.Fatalf("unexpected hash: %s", sum)
+			}
+			want := "pinned SHA-256"
+			if tc.pin == "" && tc.override == "" {
+				want = "HTTPS; no independently pinned SHA-256"
+			}
+			if verification != want {
+				t.Fatalf("verification: %q, want %q", verification, want)
+			}
+		})
 	}
 }

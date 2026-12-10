@@ -76,14 +76,15 @@ type ToolManifest struct {
 type Options struct {
 	Profiles, Systems, Architectures, Modules []string
 	Out, Cache                                string
-	Offline, AllowIncomplete, AllowUnpinned   bool
+	Offline, AllowIncomplete                  bool
 	Hashes                                    map[string]string
 }
 type Engine struct {
-	Assets       fs.FS
-	Catalog      Catalog
-	Dependencies map[string]Dependency
-	Log          func(string)
+	Assets        fs.FS
+	Catalog       Catalog
+	Dependencies  map[string]Dependency
+	Log           func(string)
+	HTTPTransport http.RoundTripper
 }
 
 func contains(values []string, value string) bool {
@@ -274,6 +275,12 @@ func (e *Engine) Plan(o Options) (Plan, error) {
 			}
 			p.Targets = append(p.Targets, t)
 			for _, name := range t.Tools {
+				d := e.Dependencies[t.Target+"/"+name]
+				if (d.Method == "zip" || d.Method == "nsis") && d.SHA256 == "" && o.Hashes[name] == "" {
+					p.Limitations = append(p.Limitations, t.Target+": "+name+" — загрузка по HTTPS; исходная контрольная сумма не задана")
+				}
+			}
+			for _, name := range t.Tools {
 				if e.Dependencies[t.Target+"/"+name].Method == "deb" && name != "busybox" {
 					p.Limitations = append(p.Limitations, t.Target+": Debian-утилиты могут требовать совместимые библиотеки")
 					break
@@ -463,13 +470,10 @@ func (e *Engine) download(ctx context.Context, d Dependency, path string, o Opti
 			return "", "", fmt.Errorf("Некорректный SHA-256")
 		}
 	}
-	if expected == "" && !o.AllowUnpinned {
-		return "", "", fmt.Errorf("Нет закреплённого SHA-256: %s", d.Name)
-	}
 	if !strings.HasPrefix(d.URL, "https://") {
 		return "", "", fmt.Errorf("Разрешён только HTTPS")
 	}
-	client := &http.Client{Timeout: 4 * time.Minute, CheckRedirect: func(r *http.Request, via []*http.Request) error {
+	client := &http.Client{Transport: e.HTTPTransport, Timeout: 4 * time.Minute, CheckRedirect: func(r *http.Request, via []*http.Request) error {
 		if r.URL.Scheme != "https" || len(via) > 10 {
 			return fmt.Errorf("Небезопасное перенаправление")
 		}
@@ -507,7 +511,8 @@ func (e *Engine) download(ctx context.Context, d Dependency, path string, o Opti
 	}
 	verification := "pinned SHA-256"
 	if expected == "" {
-		verification = "HTTPS; explicitly allowed unpinned"
+		verification = "HTTPS; no independently pinned SHA-256"
+		e.log("Предупреждение: %s скачан по HTTPS без заранее известной контрольной суммы; фактический SHA-256 сохранён.", d.Name)
 	}
 	return got, verification, nil
 }
@@ -564,14 +569,14 @@ func (e *Engine) prepare(ctx context.Context, target string, d Dependency, o Opt
 				return "", fmt.Errorf("Кеш не соответствует заданной SHA-256")
 			}
 		}
-		e.log("Кеш: %s/%s", target, d.Name)
+		e.log("Используем ранее скачанную программу: %s/%s", target, d.Name)
 		return dest, nil
 	}
 	if _, err := os.Stat(dest); err == nil {
 		return "", fmt.Errorf("Повреждённый или несовместимый кеш: %s (удалите или переместите его вручную)", dest)
 	}
 	if o.Offline {
-		return "", fmt.Errorf("Нет в кеше: %s/%s", target, d.Name)
+		return "", fmt.Errorf("Программа не скачана: %s/%s", target, d.Name)
 	}
 	e.log("Загрузка: %s/%s", target, d.Name)
 	if err := os.MkdirAll(filepath.Dir(dest), 0755); err != nil {

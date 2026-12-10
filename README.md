@@ -60,8 +60,7 @@ Reports may contain personal information. The SH/BAT fallback produces TXT only.
 `dependencies.json` lists portable tool sources.
 The builder records versions, sources and SHA-256 file hashes in manifests.
 Debian packages are downloaded with apt-get and extracted with dpkg-deb;
-preparing Windows smartctl requires 7-Zip. Linux ADB without a pinned hash requires
-`--adb-sha256 HASH` or explicit `--allow-unpinned`.
+preparing Windows smartctl requires 7-Zip. Known archive hashes are checked automatically. If no pinned hash is available, the builder downloads over HTTPS and records the actual SHA-256, without independently verifying the archive against a known hash. `--adb-sha256 HASH` is optional in the CLI.
 Comply with third-party licenses when distributing components.
 
 Portable tools are searched for alongside the toolkit, then in PATH.
@@ -119,7 +118,7 @@ are excluded from Git. A license for the project's own code has not been selecte
 В готовом установщике уже находятся семь диагностических бинарников,
 профили и скрипты запуска. Python и Go для его запуска не нужны.
 В GUI выберите профиль, ОС, архитектуры, модули, каталог комплекта
-и при необходимости кеш утилит. Для существующего кеша проекта укажите `tools/`.
+и при необходимости папку хранения скачанных программ. Для уже скачанных программ проекта укажите `tools/`.
 Сборщик не форматирует флешку и не перезаписывает существующий каталог.
 
 Тот же Go-движок используется в CLI:
@@ -164,8 +163,7 @@ SH/BAT-резерв формирует только TXT.
 `dependencies.json` — источники переносимых утилит.
 Сборщик сохраняет версии, источники и SHA-256 файлов в манифестах.
 Debian-пакеты загружаются через apt-get и извлекаются через dpkg-deb;
-Windows smartctl при подготовке требует 7-Zip. Linux ADB без закреплённого
-хэша требует `--adb-sha256 HASH` либо явного `--allow-unpinned`.
+Windows smartctl при подготовке требует 7-Zip. Известные контрольные суммы проверяются автоматически. Если эталонная сумма не задана, архив скачивается по HTTPS, а фактический SHA-256 сохраняется без независимой сверки с эталоном. В CLI можно дополнительно указать `--adb-sha256 HASH`.
 При распространении сторонних компонентов соблюдайте их лицензии.
 
 Переносимые утилиты ищутся рядом с комплектом, затем в PATH.
