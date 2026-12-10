@@ -2,7 +2,17 @@
 set -eu
 cd "$(dirname "$0")"
 if [ "$#" -gt 0 ]; then
- exec python3 bundle.py "$@"
+ hostos=$(go env GOHOSTOS)
+ hostarch=$(go env GOHOSTARCH)
+ exe="dist/devcheck-installer-$hostos-$hostarch"
+ [ "$hostos" != windows ] || exe="$exe.exe"
+ if [ ! -x "$exe" ]; then
+  cli="dist/devcheck-installer-$hostos-$hostarch-cli"
+  [ "$hostos" != windows ] || cli="$cli.exe"
+  [ -x "$cli" ] || sh build-installer.sh --cli-only
+  exe="$cli"
+ fi
+ exec "$exe" "$@"
 fi
 mkdir -p bin
 for target in linux/386 linux/amd64 linux/arm64 linux/arm windows/386 windows/amd64 windows/arm64; do

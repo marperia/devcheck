@@ -16,9 +16,10 @@ for target in linux/386 linux/amd64 linux/arm64 linux/arm windows/386 windows/am
 done
 cd installer
 name="devcheck-installer-$(go env GOOS)-$(go env GOARCH)"
-[ "$(go env GOOS)" != windows ] || name="$name.exe"
+ext=
+[ "$(go env GOOS)" != windows ] || ext=.exe
 if [ "${1:-}" = "--cli-only" ]; then
- CGO_ENABLED=0 go build -tags cli -trimpath -ldflags="-s -w" -o "$root/dist/$name-cli" .
+ CGO_ENABLED=0 go build -tags cli -trimpath -ldflags="-s -w" -o "$root/dist/$name-cli$ext" .
 else
  # Optional local development sysroot (no root access required).
  if [ "$(go env GOOS)" = linux ] && [ "$(go env GOARCH)" = amd64 ] && [ -d "$root/.installer-build/sysroot/usr/include" ]; then
@@ -27,5 +28,5 @@ else
   export CGO_LDFLAGS="${CGO_LDFLAGS:--L$sysroot/usr/lib/x86_64-linux-gnu}"
   export PKG_CONFIG_PATH="${PKG_CONFIG_PATH:-$sysroot/usr/lib/x86_64-linux-gnu/pkgconfig:$sysroot/usr/share/pkgconfig}"
  fi
- CGO_ENABLED=1 go build -trimpath -ldflags="-s -w" -o "$root/dist/$name" .
+ CGO_ENABLED=1 go build -trimpath -ldflags="-s -w" -o "$root/dist/$name$ext" .
 fi
