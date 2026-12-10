@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "tools": [
+    {"name":"adb","targets":["linux-amd64"],"method":"zip","version":"36.0.2","url":"https://dl.google.com/android/repository/platform-tools_r36.0.2-linux.zip","member_root":"platform-tools","binary":"adb","license":"Android SDK terms / component licenses","note":"SHA-256 must be supplied or explicitly accepted on first download"},
+    {"name":"adb","targets":["windows-amd64"],"method":"zip","version":"36.0.2","url":"https://dl.google.com/android/repository/platform-tools_r36.0.2-win.zip","sha256":"b024d4f319d6ad3004de1ba7b96a5c7c5f3512e8b14126308d598b4ab93dcead","member_root":"platform-tools","binary":"adb.exe","license":"Android SDK terms / component licenses"},
+    {"name":"smartctl","targets":["linux-amd64","linux-386","linux-arm64","linux-armv7"],"method":"deb","package":"smartmontools","binary":"usr/sbin/smartctl","extra":["usr/share/smartmontools/drivedb.h"],"license":"GPL-2.0-or-later","note":"Native Debian package; dynamic libraries may be required"},
+    {"name":"smartctl","targets":["windows-amd64"],"method":"nsis","version":"7.5","url":"https://github.com/smartmontools/smartmontools/releases/download/RELEASE_7_5/smartmontools-7.5.win32-setup.exe","sha256":"896337fcc253220614cf8cdbd5cf2321c5aa326a37a04160a672a281e6104c70","binary":"bin/smartctl.exe","extra":["bin/drivedb.h","doc/COPYING.txt"],"license":"GPL-2.0-or-later"},
+    {"name":"busybox","targets":["linux-amd64","linux-386","linux-arm64","linux-armv7"],"method":"deb","package":"busybox-static","binary":"bin/busybox","license":"GPL-2.0-only"},
+    {"name":"lspci","targets":["linux-amd64","linux-386","linux-arm64","linux-armv7"],"method":"deb","package":"pciutils","binary":"usr/bin/lspci","optional":true},
+    {"name":"lsusb","targets":["linux-amd64","linux-386","linux-arm64","linux-armv7"],"method":"deb","package":"usbutils","binary":"usr/bin/lsusb","optional":true},
+    {"name":"sensors","targets":["linux-amd64","linux-386","linux-arm64","linux-armv7"],"method":"deb","package":"lm-sensors","binary":"usr/bin/sensors","optional":true},
+    {"name":"dmidecode","targets":["linux-amd64","linux-386","linux-arm64","linux-armv7"],"method":"deb","package":"dmidecode","binary":"usr/sbin/dmidecode","optional":true},
+    {"name":"nvme","targets":["linux-amd64","linux-386","linux-arm64","linux-armv7"],"method":"deb","package":"nvme-cli","binary":"usr/sbin/nvme","optional":true}
+  ]
+}

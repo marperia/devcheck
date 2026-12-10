@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 )
@@ -12,7 +11,7 @@ import (
 // SMART is read-only. smartctl uses a bit mask as its exit status;
 // health warnings must not be discarded as ordinary command failures.
 func (r *Report) collectSMART() {
-	if _, err := exec.LookPath("smartctl"); err != nil {
+	if len(resolveTools("smartctl")) == 0 {
 		return
 	}
 	paths, _ := filepath.Glob("/sys/block/*")

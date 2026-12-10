@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "platforms": {
+    "linux": {"goos":"linux","architectures":["386","amd64","arm64","armv7"],"modules":{"system":["busybox"],"hardware":["busybox","smartctl","lspci","lsusb","sensors"],"network":["busybox"],"android":["adb"]}},
+    "windows7": {"goos":"windows","architectures":["386","amd64"],"go":"legacy","modules":{},"reason":"Windows 7 requires a separate compatible Go 1.20 toolchain and compatible third-party tools; not implemented"},
+    "windows-modern": {"goos":"windows","architectures":["386","amd64","arm64"],"modules":{"system":[],"hardware":[],"network":[],"android":["adb"]},"limitations":["Windows hardware collection currently uses system APIs/commands; individual SMART analysis is not implemented."]},
+    "macos": {"goos":"darwin","architectures":["amd64","arm64"],"modules":{},"reason":"macOS diagnostic collector and launchers are not implemented"},
+    "android-native": {"architectures":["armv7","arm64","386","amd64"],"modules":{},"reason":"APK source exists but no built and verified installable APK is available"}
+  },
+  "profiles": {
+    "full": {"linux":["system","hardware","network","android","ios","benchmarks"],"windows7":["system","hardware","network","android","ios","benchmarks"],"windows-modern":["system","hardware","network","android","ios","benchmarks"],"macos":["system","hardware","network","android","ios","benchmarks"],"android-native":["native"],"routers":["routers"],"rescue":["rescue"]},
+    "linux": {"linux":["system","hardware","network"]},
+    "windows7": {"windows7":["system","hardware","network"]},
+    "windows-modern": {"windows-modern":["system","hardware","network"]},
+    "macos": {"macos":["system","hardware","network"]},
+    "android-native": {"android-native":["native"]},
+    "windows-mobile": {"windows-modern":["android","ios"]},
+    "linux-mobile": {"linux":["android","ios"]},
+    "macos-mobile": {"macos":["android","ios"]},
+    "routers": {"routers":["routers"]},
+    "rescue": {"rescue":["rescue"]}
+  },
+  "aliases":{"windows10":"windows-modern","windows11":"windows-modern","windows-legacy":"windows7","windows":"windows-modern"},
+  "modules":["system","hardware","network","android","ios","native","benchmarks","routers","rescue"]
+}

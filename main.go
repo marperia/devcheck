@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -15,13 +16,14 @@ import (
 )
 
 type Check struct {
-	Name      string `json:"name"`
-	Source    string `json:"source"`
-	Status    string `json:"status"`
-	Output    string `json:"-"`
-	RawFile   string `json:"raw_file,omitempty"`
-	Truncated bool   `json:"truncated,omitempty"`
-	Error     string `json:"error,omitempty"`
+	Executable string `json:"executable,omitempty"`
+	Name       string `json:"name"`
+	Source     string `json:"source"`
+	Status     string `json:"status"`
+	Output     string `json:"-"`
+	RawFile    string `json:"raw_file,omitempty"`
+	Truncated  bool   `json:"truncated,omitempty"`
+	Error      string `json:"error,omitempty"`
 }
 type Report struct {
 	Schema       int            `json:"schema"`
@@ -40,34 +42,58 @@ type candidate struct {
 
 func cmd(n string, a ...string) candidate { return candidate{n, a} }
 func run(c candidate) Check {
-	r := Check{Source: strings.Join(append([]string{c.name}, c.args...), " "), Status: "ok"}
-	if _, err := exec.LookPath(c.name); err != nil {
-		r.Status = "unavailable"
+	r := Check{Source: strings.Join(append([]string{c.name}, c.args...), " "), Status: "unavailable"}
+	resolved := resolveTools(c.name)
+	if len(resolved) == 0 {
+		r.Error = "executable not found in portable tools or PATH"
+		return r
+	}
+	attempts := []string{}
+	for _, tool := range resolved {
+		r.Executable = tool.path
+		ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+		args := append(append([]string{}, tool.prefix...), c.args...)
+		if filepath.Base(c.name) == "smartctl" && filepath.IsAbs(tool.path) {
+			db := filepath.Join(filepath.Dir(tool.path), "drivedb.h")
+			if _, err := os.Stat(db); err == nil {
+				args = append([]string{"-B", db}, args...)
+			}
+		}
+		command := exec.CommandContext(ctx, tool.path, args...)
+		command.Env = append(os.Environ(), "LC_ALL=C", "LANG=C")
+		b, err := command.CombinedOutput()
+		timedOut := ctx.Err() != nil
+		cancel()
+		r.Output = strings.ToValidUTF8(string(b), "�")
+		r.Truncated = false
+		if len(r.Output) > 1024*1024 {
+			r.Output = r.Output[:1024*1024]
+			for !utf8.ValidString(r.Output) {
+				r.Output = r.Output[:len(r.Output)-1]
+			}
+			r.Output += "\n[truncated]"
+			r.Truncated = true
+		}
+		if timedOut {
+			r.Status = "timeout"
+			r.Error = "command timed out"
+			return r
+		}
+		if err == nil {
+			r.Status = "ok"
+			r.Error = ""
+			return r
+		}
+		var exitErr *exec.ExitError
+		if !errors.As(err, &exitErr) || (exitErr.ExitCode() == 127 && strings.Contains(r.Output, "error while loading shared libraries")) {
+			attempts = append(attempts, tool.path+": "+err.Error()+" "+strings.TrimSpace(r.Output))
+			continue
+		}
+		r.Status = "failed"
 		r.Error = err.Error()
 		return r
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
-	defer cancel()
-	command := exec.CommandContext(ctx, c.name, c.args...)
-	command.Env = append(os.Environ(), "LC_ALL=C", "LANG=C")
-	b, err := command.CombinedOutput()
-	r.Output = strings.ToValidUTF8(string(b), "�")
-	if len(r.Output) > 1024*1024 {
-		r.Output = r.Output[:1024*1024]
-		for !utf8.ValidString(r.Output) {
-			r.Output = r.Output[:len(r.Output)-1]
-		}
-		r.Output += "\n[truncated]"
-		r.Truncated = true
-	}
-	if err != nil {
-		r.Status = "failed"
-		r.Error = err.Error()
-		if ctx.Err() != nil {
-			r.Status = "timeout"
-			r.Error = ctx.Err().Error()
-		}
-	}
+	r.Error = strings.Join(attempts, "; ")
 	return r
 }
 func (r *Report) add(n string, cs ...candidate) {

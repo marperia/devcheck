@@ -1,1 +1,5 @@
 /reports/
+/tools/
+/__pycache__/
+/dist/
+/bin/
