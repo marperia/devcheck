@@ -1,11 +1,115 @@
 # Devcheck
 
+[🇬🇧 English](#english) | [🇷🇺 Русский](#russian)
+
+---
+
+<a id="english"></a>
+
+## English
+
+Portable diagnostics for PCs, laptops, Android and Android TV.
+Prepare the toolkit once on a disk or USB drive. Diagnostics do not download dependencies, install packages or automatically elevate privileges.
+The graphical toolkit builder is written in Go + Fyne.
+
+### Preparing the toolkit
+
+```sh
+./build-installer.sh
+./dist/devcheck-installer-linux-amd64
+```
+
+The installer embeds seven diagnostic binaries, profiles and launcher scripts.
+Neither Python nor Go is required to run it.
+In the GUI, select a profile, operating systems, architectures, modules, the destination directory and, optionally, the tool cache. To use the existing project cache, select `tools/`.
+The builder does not format USB drives or overwrite existing directories.
+
+The CLI uses the same Go engine:
+
+```sh
+./build.sh --list
+./build.sh --profile full --plan
+./build.sh --profile linux --arch amd64 --out /media/usb/devcheck
+./build.sh --profile desktop --arch amd64 --cache "$PWD/tools" --offline --out dist/desktop
+./build.sh --verify dist/desktop
+```
+
+The installer can also be run directly with the same arguments.
+On Windows, the `build.ps1` wrapper is available after building the installer.
+Use `--os linux,windows10,windows11 --modules system,hardware,network` to specify a custom combination.
+`--offline` disables tool downloads.
+`--allow-incomplete` saves an explicitly marked partial toolkit and returns a nonzero exit code. Verification of an incomplete toolkit fails.
+
+### Diagnostics
+
+Run from the relevant OS directory inside the prepared toolkit:
+
+- Linux: `sh diagnostic.sh`; x86, x64, ARM64, ARMv7.
+- Windows 10/11: `diagnostic.bat` or `diagnostic.ps1`; x86, x64, ARM64.
+- Android via ADB: `sh android.sh` or `android.bat`; use `-serial SERIAL` for multiple devices and `-adb PATH` if needed. USB debugging must be authorized.
+- `-raw` includes additional logs; for a full Android dump, run `adb bugreport report.zip` separately.
+- Elevated privileges enable additional checks. Do not elevate privileges when running from media writable by untrusted users.
+
+Results: `reports/<run>/report.json`, `report.txt`, `report.html`, and original dumps in `raw/`.
+The `ok` status means successful data collection, not healthy hardware.
+Reports may contain personal information. The SH/BAT fallback produces TXT only.
+
+### Components and compatibility
+
+`profiles.json` defines profiles and supported combinations.
+`dependencies.json` lists portable tool sources.
+The builder records versions, sources and SHA-256 file hashes in manifests.
+Debian packages are downloaded with apt-get and extracted with dpkg-deb;
+preparing Windows smartctl requires 7-Zip. Linux ADB without a pinned hash requires
+`--adb-sha256 HASH` or explicit `--allow-unpinned`.
+Comply with third-party licenses when distributing components.
+
+Portable tools are searched for alongside the toolkit, then in PATH.
+BusyBox replaces some missing Linux commands. Dynamically linked Debian packages
+may require compatible libraries. SHA-256 verification confirms file integrity,
+but does not guarantee compatibility with every PC.
+
+Linux has been tested on real hardware. Windows binaries have been compiled
+but not tested at runtime; individual SMART checks on Windows are not implemented.
+Windows 7, macOS, iOS, routers, bootable images and stress tests are not yet complete.
+The dependency catalog provides ADB for Linux and Windows x64.
+Modules determine toolkit contents but do not yet restrict the checks performed.
+
+### Development
+
+```sh
+go test ./...
+(cd installer && go test -tags cli ./...)
+./build.sh                    # seven local binaries in bin/
+./build-installer.sh --cli-only
+./build-installer.sh          # GUI in dist/
+```
+
+Building the Linux GUI requires a C compiler and OpenGL/X11 headers.
+Windows requires MinGW. See https://docs.fyne.io/started/quick/.
+The current Debian development environment uses a local sysroot in
+`.installer-build/sysroot/` without installing system packages.
+The Linux GUI depends on system graphics libraries; the Windows GUI has not been built yet.
+
+APK sources are in `android/`. JDK 17, Gradle 8.9 and Android SDK 35 are required.
+From the `android` directory, run `gradle :app:assembleDebug`.
+The APK has not been built and API 19+ compatibility has not been tested.
+
+`bin/`, `dist/`, `tools/`, `reports/` and generated installer assets
+are excluded from Git. A license for the project's own code has not been selected yet.
+
+---
+
+<a id="russian"></a>
+
+## Русский
+
 Переносимая диагностика ПК, ноутбуков, Android и Android TV.
 Комплект подготавливается один раз на диске или флешке; диагностика
 не скачивает зависимости, не устанавливает пакеты и не повышает права автоматически.
 Отдельный графический сборщик написан на Go + Fyne.
 
-## Подготовка комплекта
+### Подготовка комплекта
 
 ```sh
 ./build-installer.sh
@@ -35,7 +139,7 @@
 `--allow-incomplete` сохраняет частичный комплект с явной пометкой
 и ненулевым кодом выхода. Проверка неполного комплекта не проходит.
 
-## Диагностика
+### Диагностика
 
 Из каталога соответствующей ОС внутри готового комплекта:
 
@@ -54,7 +158,7 @@
 а не исправность оборудования. Отчёты могут содержать персональные сведения.
 SH/BAT-резерв формирует только TXT.
 
-## Состав и совместимость
+### Состав и совместимость
 
 `profiles.json` — профили и поддерживаемые комбинации.
 `dependencies.json` — источники переносимых утилит.
@@ -75,7 +179,7 @@ Linux проверен на реальном ПК. Windows-бинарники п
 ADB в каталоге зависимостей доступен для Linux и Windows x64.
 Модули определяют состав комплекта, но пока не ограничивают выполняемые проверки.
 
-## Разработка
+### Разработка
 
 ```sh
 go test ./...
