@@ -37,10 +37,15 @@ func cli(e *Engine, args []string) error {
 	verify := f.String("verify", "", "Verify existing bundle directory")
 	offline := f.Bool("offline", false, "Use only cached dependencies")
 	partial := f.Bool("allow-incomplete", false, "Save explicitly incomplete bundle")
+	language := f.String("lang", "ru", "Message language: ru or en")
 	sha := f.String("adb-sha256", "", "Expected SHA-256 for ADB without a pinned hash")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
+	if *language != "ru" && *language != "en" {
+		return fmt.Errorf("Unknown language: %s (use ru or en)", *language)
+	}
+	e.Language = languageFrom(*language)
 	if *list {
 		for _, n := range sortedKeys(e.Catalog.Profiles) {
 			fmt.Println(n)
@@ -52,7 +57,7 @@ func cli(e *Engine, args []string) error {
 		if err != nil {
 			return err
 		}
-		fmt.Printf("Проверено %d файлов; ограничений: %d\n", len(m.Files), len(m.Limitations))
+		fmt.Print(textf(e.Language, "Проверено %d файлов; ограничений: %d\n", len(m.Files), len(m.Limitations)))
 		return nil
 	}
 	o := Options{Profiles: parseList(*profile), Systems: parseList(*systems), Architectures: parseList(*arch), Modules: parseList(*modules), Out: *out, Cache: *cache, Offline: *offline, AllowIncomplete: *partial, Hashes: map[string]string{"adb": strings.TrimSpace(*sha)}}
@@ -82,7 +87,11 @@ func main() {
 		}
 	}
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		if e != nil {
+			fmt.Fprintln(os.Stderr, errorText(e.Language, err))
+		} else {
+			fmt.Fprintln(os.Stderr, err)
+		}
 		os.Exit(1)
 	}
 }

@@ -24,7 +24,7 @@ Neither Python nor Go is required to run it.
 In the GUI, select a profile, operating systems, architectures, modules, the destination directory and, optionally, the tool cache. To use the existing project cache, select `tools/`.
 The builder does not format USB drives or overwrite existing directories.
 
-The CLI uses the same Go engine:
+Use the RU / EN selector in the window header to switch the interface language. The selected language is remembered. The CLI uses the same Go engine; add `--lang en` or `--lang ru` to choose the message language:
 
 ```sh
 ./build.sh --list
@@ -121,7 +121,7 @@ are excluded from Git. A license for the project's own code has not been selecte
 и при необходимости папку хранения скачанных программ. Для уже скачанных программ проекта укажите `tools/`.
 Сборщик не форматирует флешку и не перезаписывает существующий каталог.
 
-Тот же Go-движок используется в CLI:
+Переключатель RU / EN в шапке окна меняет язык интерфейса и запоминает выбор. Тот же Go-движок используется в CLI; язык сообщений можно задать флагом `--lang en` или `--lang ru`:
 
 ```sh
 ./build.sh --list

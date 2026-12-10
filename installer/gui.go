@@ -63,28 +63,32 @@ func keys(values []string, m map[string]string) []string {
 	}
 	return r
 }
-func planText(p Plan) string {
+func planText(language Language, p Plan) string {
+	t := func(source string) string { return translate(language, source) }
+	platforms := translatedLabels(language, systemLabels)
+	modules := translatedLabels(language, moduleLabels)
+	arches := translatedLabels(language, archLabels)
 	var b strings.Builder
-	fmt.Fprintf(&b, "Варианты запуска: %d\n\n", len(p.Targets))
+	fmt.Fprintf(&b, t("Варианты запуска: %d\n\n"), len(p.Targets))
 	for _, t := range p.Targets {
 		_, arch, _ := strings.Cut(t.Target, "-")
 		tools := strings.Join(t.Tools, ", ")
 		if tools == "" {
-			tools = "встроенная диагностика и штатные средства ОС"
+			tools = translate(language, "встроенная диагностика и штатные средства ОС")
 		}
-		fmt.Fprintf(&b, "Где запускается: %s (%s)\n", systemLabels[t.Platform], archLabels[arch])
-		fmt.Fprintf(&b, "Что диагностируем: %s\n", strings.Join(labels(t.Modules, moduleLabels), "; "))
-		fmt.Fprintf(&b, "Дополнительные программы: %s\n\n", tools)
+		fmt.Fprintf(&b, translate(language, "Где запускается: %s (%s)\n"), platforms[t.Platform], arches[arch])
+		fmt.Fprintf(&b, translate(language, "Что диагностируем: %s\n"), strings.Join(labels(t.Modules, modules), "; "))
+		fmt.Fprintf(&b, translate(language, "Дополнительные программы: %s\n\n"), tools)
 	}
 	if len(p.Blockers) > 0 {
-		b.WriteString("НЕ РЕАЛИЗОВАНО / ОТСУТСТВУЕТ\n")
+		b.WriteString(t("НЕ РЕАЛИЗОВАНО / ОТСУТСТВУЕТ\n"))
 		for _, x := range p.Blockers {
 			fmt.Fprintln(&b, "• "+x)
 		}
 		b.WriteString("\n")
 	}
 	if len(p.Limitations) > 0 {
-		b.WriteString("ОГРАНИЧЕНИЯ\n")
+		b.WriteString(t("ОГРАНИЧЕНИЯ\n"))
 		for _, x := range p.Limitations {
 			fmt.Fprintln(&b, "• "+x)
 		}
@@ -98,48 +102,82 @@ func explanation(s string) *widget.Label {
 }
 func gui(e *Engine) error {
 	a := app.NewWithID("org.devcheck.installer")
-	w := a.NewWindow("Devcheck — подготовка диагностической флешки")
+	w := newInstallerWindow(a, e)
+	w.ShowAndRun()
+	return nil
+}
+
+func newInstallerWindow(a fyne.App, e *Engine) fyne.Window {
+	language := languageFrom(a.Preferences().StringWithFallback("language", "ru"))
+	e.Language = language
+	t := func(source string) string { return translate(language, source) }
+	tf := func(source string, args ...any) string { return textf(language, source, args...) }
+	currentProfiles := translatedLabels(language, profileLabels)
+	currentSystems := translatedLabels(language, systemLabels)
+	currentModules := translatedLabels(language, moduleLabels)
+	currentArches := translatedLabels(language, archLabels)
+	profileOrder := []string{"desktop", "full", "linux", "windows-modern", "windows7", "macos", "android-native", "windows-mobile", "linux-mobile", "macos-mobile", "routers", "rescue", "custom"}
+	systemOrder := []string{"linux", "windows-modern", "windows7", "macos", "android-native", "routers", "rescue"}
+	moduleOrder := []string{"system", "hardware", "network", "android", "ios", "native", "benchmarks", "routers", "rescue"}
+	archOrder := []string{"386", "amd64", "arm64", "armv7"}
+
+	w := a.NewWindow(t("Devcheck — подготовка диагностической флешки"))
 	w.Resize(fyne.NewSize(980, 720))
-	status := widget.NewLabel("Выберите комплект и место сохранения.")
+	statusMessage := message{Source: "Выберите комплект и место сохранения."}
+	status := widget.NewLabel(statusMessage.render(language))
+	setStatus := func(source string, args ...any) {
+		statusMessage = message{source, args}
+		status.SetText(statusMessage.render(language))
+	}
+	showInfo := func(title, body string) {
+		d := dialog.NewInformation(t(title), body, w)
+		d.SetDismissText(t("Закрыть"))
+		d.Show()
+	}
+	showError := func(err error) {
+		d := dialog.NewCustom(t("Ошибка"), t("Закрыть"), explanation(errorText(language, err)), w)
+		d.Show()
+	}
+
 	status.Wrapping = fyne.TextWrapWord
 	out := widget.NewEntry()
-	out.SetPlaceHolder("Новый каталог на флешке или диске")
+	out.SetPlaceHolder(t("Новый каталог на флешке или диске"))
 	cache := widget.NewEntry()
 	cache.SetText(DefaultCache())
-	offline := widget.NewCheck("Не скачивать недостающие программы", nil)
-	partial := widget.NewCheck("Разрешить неполный комплект", nil)
-	profiles := widget.NewSelect(labels([]string{"desktop", "full", "linux", "windows-modern", "windows7", "macos", "android-native", "windows-mobile", "linux-mobile", "macos-mobile", "routers", "rescue", "custom"}, profileLabels), nil)
-	systems := widget.NewCheckGroup(labels([]string{"linux", "windows-modern", "windows7", "macos", "android-native", "routers", "rescue"}, systemLabels), nil)
-	modules := widget.NewCheckGroup(labels([]string{"system", "hardware", "network", "android", "ios", "native", "benchmarks", "routers", "rescue"}, moduleLabels), nil)
-	arches := widget.NewCheckGroup(labels([]string{"386", "amd64", "arm64", "armv7"}, archLabels), nil)
-	arches.SetSelected([]string{archLabels["amd64"]})
+	offline := widget.NewCheck(t("Не скачивать недостающие программы"), nil)
+	partial := widget.NewCheck(t("Разрешить неполный комплект"), nil)
+	profiles := widget.NewSelect(labels(profileOrder, currentProfiles), nil)
+	systems := widget.NewCheckGroup(labels(systemOrder, currentSystems), nil)
+	modules := widget.NewCheckGroup(labels(moduleOrder, currentModules), nil)
+	arches := widget.NewCheckGroup(labels(archOrder, currentArches), nil)
+	arches.SetSelected([]string{currentArches["amd64"]})
 	plan := explanation("")
 	log := explanation("")
 	planScroll := container.NewVScroll(plan)
 	logScroll := container.NewVScroll(log)
-	tabs := container.NewAppTabs(container.NewTabItem("План и ограничения", planScroll), container.NewTabItem("Журнал", logScroll))
+	tabs := container.NewAppTabs(container.NewTabItem(t("План и ограничения"), planScroll), container.NewTabItem(t("Журнал"), logScroll))
 	progress := widget.NewProgressBarInfinite()
 	progress.Hide()
 	var build, verify *widget.Button
 	busy := false
 	updating := false
 	selectedProfile := func() string {
-		v := keys([]string{profiles.Selected}, profileLabels)
+		v := keys([]string{profiles.Selected}, currentProfiles)
 		if len(v) > 0 {
 			return v[0]
 		}
 		return "desktop"
 	}
 	options := func() (Options, error) {
-		o := Options{Architectures: keys(arches.Selected, archLabels), Out: strings.TrimSpace(out.Text), Cache: strings.TrimSpace(cache.Text), Offline: offline.Checked, AllowIncomplete: partial.Checked}
+		o := Options{Architectures: keys(arches.Selected, currentArches), Out: strings.TrimSpace(out.Text), Cache: strings.TrimSpace(cache.Text), Offline: offline.Checked, AllowIncomplete: partial.Checked}
 		if len(o.Architectures) == 0 {
-			return o, fmt.Errorf("Выберите архитектуру устройства запуска")
+			return o, newError("Выберите архитектуру устройства запуска")
 		}
 		if selectedProfile() == "custom" {
-			o.Systems = keys(systems.Selected, systemLabels)
-			o.Modules = keys(modules.Selected, moduleLabels)
+			o.Systems = keys(systems.Selected, currentSystems)
+			o.Modules = keys(modules.Selected, currentModules)
 			if len(o.Systems) == 0 || len(o.Modules) == 0 {
-				return o, fmt.Errorf("Выберите, где запускается диагностика и что диагностируем")
+				return o, newError("Выберите, где запускается диагностика и что диагностируем")
 			}
 		} else {
 			o.Profiles = []string{selectedProfile()}
@@ -152,19 +190,19 @@ func gui(e *Engine) error {
 		}
 		o, err := options()
 		if err != nil {
-			plan.SetText(err.Error())
+			plan.SetText(errorText(language, err))
 			build.Disable()
 			return
 		}
 		p, err := e.Plan(o)
 		if err != nil {
-			plan.SetText(err.Error())
+			plan.SetText(errorText(language, err))
 			build.Disable()
 			return
 		}
-		text := planText(p)
+		text := planText(language, p)
 		if o.Offline {
-			text += "\nПодготовка без загрузок: все дополнительные программы должны уже быть в папке хранения.\n"
+			text += t("\nПодготовка без загрузок: все дополнительные программы должны уже быть в папке хранения.\n")
 		}
 		plan.SetText(text)
 		planScroll.ScrollToTop()
@@ -175,9 +213,9 @@ func gui(e *Engine) error {
 		}
 	}
 	choose := func(entry *widget.Entry, appendName bool) {
-		dialog.NewFolderOpen(func(uri fyne.ListableURI, err error) {
+		d := dialog.NewFolderOpen(func(uri fyne.ListableURI, err error) {
 			if err != nil {
-				dialog.ShowError(err, w)
+				showError(err)
 				return
 			}
 			if uri == nil {
@@ -189,11 +227,17 @@ func gui(e *Engine) error {
 			}
 			entry.SetText(path)
 			refresh()
-		}, w).Show()
+		}, w)
+		d.SetTitleText(t("Выбрать папку"))
+		d.SetConfirmText(t("Выбрать"))
+		d.SetDismissText(t("Отмена"))
+		d.Show()
 	}
-	outButton := widget.NewButton("Обзор…", func() { choose(out, true) })
-	cacheButton := widget.NewButton("Обзор…", func() { choose(cache, false) })
-	controls := []fyne.Disableable{profiles, systems, modules, arches, out, cache, offline, partial, outButton, cacheButton}
+	outButton := widget.NewButton(t("Обзор…"), func() { choose(out, true) })
+	cacheButton := widget.NewButton(t("Обзор…"), func() { choose(cache, false) })
+	languageSelect := widget.NewSelect([]string{"RU", "EN"}, nil)
+	languageSelect.SetSelected(strings.ToUpper(string(language)))
+	controls := []fyne.Disableable{languageSelect, profiles, systems, modules, arches, out, cache, offline, partial, outButton, cacheButton}
 	apply := func() {
 		updating = true
 		name := selectedProfile()
@@ -204,9 +248,9 @@ func gui(e *Engine) error {
 			s := []string{}
 			m := []string{}
 			for _, k := range sortedKeys(e.Catalog.Profiles[name]) {
-				s = append(s, systemLabels[k])
+				s = append(s, currentSystems[k])
 				for _, v := range e.Catalog.Profiles[name][k] {
-					m = append(m, moduleLabels[v])
+					m = append(m, currentModules[v])
 				}
 			}
 			systems.SetSelected(s)
@@ -237,95 +281,154 @@ func gui(e *Engine) error {
 			apply()
 		}
 	}
-	var lines []string
-	e.Log = func(s string) {
-		fyne.Do(func() {
-			lines = append(lines, s)
-			log.SetText(strings.Join(lines, "\n"))
-			logScroll.ScrollToBottom()
-		})
+	var lines []message
+	renderLog := func() {
+		rendered := make([]string, 0, len(lines))
+		for _, line := range lines {
+			rendered = append(rendered, line.render(language))
+		}
+		log.SetText(strings.Join(rendered, "\n"))
+		logScroll.ScrollToBottom()
 	}
-	build = widget.NewButton("Собрать комплект", func() {
+	e.LogMessage = func(m message) { fyne.Do(func() { lines = append(lines, m); renderLog() }) }
+
+	build = widget.NewButton(t("Собрать комплект"), func() {
 		o, err := options()
 		if err != nil {
-			dialog.ShowError(err, w)
+			showError(err)
 			return
 		}
 		if o.Out == "" {
-			dialog.ShowInformation("Каталог", "Укажите новый каталог комплекта.", w)
+			showInfo("Каталог", t("Укажите новый каталог комплекта."))
 			return
 		}
 		lines = nil
 		log.SetText("")
 		tabs.SelectIndex(1)
-		status.SetText("Подготовка комплекта…")
+		setStatus("Подготовка комплекта…")
 		setBusy(true)
 		go func() {
 			m, err := e.Build(context.Background(), o)
 			fyne.Do(func() {
 				setBusy(false)
 				if err != nil {
-					status.SetText("Сборка не завершена: " + err.Error())
-					dialog.ShowError(err, w)
+					setStatus("Сборка не завершена: %s", err)
+					showError(err)
 					return
 				}
-				status.SetText(fmt.Sprintf("Готово: %d файлов проверены.", len(m.Files)))
-				dialog.ShowInformation("Комплект создан", o.Out, w)
+				setStatus("Готово: %d файлов проверены.", len(m.Files))
+				showInfo("Комплект создан", o.Out)
 			})
 		}()
 	})
 	build.Importance = widget.HighImportance
-	verify = widget.NewButton("Проверить комплект", func() {
+	verify = widget.NewButton(t("Проверить комплект"), func() {
 		path := strings.TrimSpace(out.Text)
 		if path == "" {
-			dialog.ShowInformation("Каталог", "Укажите каталог готового комплекта.", w)
+			showInfo("Каталог", t("Укажите каталог готового комплекта."))
 			return
 		}
 		setBusy(true)
-		status.SetText("Проверка контрольных сумм…")
+		setStatus("Проверка контрольных сумм…")
 		go func() {
 			m, err := Verify(path)
 			fyne.Do(func() {
 				setBusy(false)
 				if err != nil {
-					status.SetText("Проверка не пройдена")
-					dialog.ShowError(err, w)
+					setStatus("Проверка не пройдена")
+					showError(err)
 				} else {
-					status.SetText(fmt.Sprintf("Проверено файлов: %d", len(m.Files)))
-					dialog.ShowInformation("Целостность подтверждена", fmt.Sprintf("%d файлов. Это не гарантия совместимости с каждой ОС.", len(m.Files)), w)
+					setStatus("Проверено файлов: %d", len(m.Files))
+					showInfo("Целостность подтверждена", tf("%d файлов. Это не гарантия совместимости с каждой ОС.", len(m.Files)))
 				}
 			})
 		}()
 	})
-	profiles.OnChanged = func(string) { apply() }
+	profiles.OnChanged = func(string) {
+		if !updating {
+			apply()
+		}
+	}
 	systems.OnChanged = func([]string) { refresh() }
 	modules.OnChanged = func([]string) { refresh() }
 	arches.OnChanged = func([]string) { refresh() }
 	out.OnChanged = func(string) { refresh() }
 	partial.OnChanged = func(bool) { refresh() }
 	offline.OnChanged = func(bool) { refresh() }
-	profiles.SetSelected(profileLabels["desktop"])
+	profiles.SetSelected(currentProfiles["desktop"])
 	title := widget.NewLabelWithStyle("devcheck", fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
-	subtitle := widget.NewLabel("Сейчас вы готовите комплект. Позже запускайте диагностику на выбранных ниже устройствах — интернет для неё не нужен.")
-	subtitle.Wrapping = fyne.TextWrapWord
-	form := widget.NewForm(
-		widget.NewFormItem("Готовый профиль", profiles),
-		widget.NewFormItem("Куда сохранить комплект", container.NewBorder(nil, nil, nil, outButton, out)),
-		widget.NewFormItem("Папка хранения скачанных программ", container.NewVBox(container.NewBorder(nil, nil, nil, cacheButton, cache), explanation("На компьютере подготовки. Уже скачанные программы повторно не загружаются; нужные копируются в готовый комплект."))),
-	)
+	subtitle := explanation(t("Сейчас вы готовите комплект. Позже запускайте диагностику на выбранных ниже устройствах — интернет для неё не нужен."))
+	cacheHint := explanation(t("На компьютере подготовки. Уже скачанные программы повторно не загружаются; нужные копируются в готовый комплект."))
+	offlineHint := explanation(t("При включении используются только ранее скачанные программы. Если нужной программы нет, сборка не завершится."))
+	formItems := []*widget.FormItem{
+		widget.NewFormItem(t("Готовый профиль"), profiles),
+		widget.NewFormItem(t("Куда сохранить комплект"), container.NewBorder(nil, nil, nil, outButton, out)),
+		widget.NewFormItem(t("Папка хранения скачанных программ"), container.NewVBox(container.NewBorder(nil, nil, nil, cacheButton, cache), cacheHint)),
+	}
+	form := widget.NewForm(formItems...)
 	heading := func(text string) *widget.Label {
-		l := widget.NewLabelWithStyle(text, fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
+		l := widget.NewLabelWithStyle(t(text), fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
 		l.Wrapping = fyne.TextWrapWord
 		return l
 	}
-	choices := container.NewGridWithColumns(3,
-		container.NewVBox(heading("Где запускается диагностика"), systems),
-		container.NewVBox(heading("Архитектура устройства запуска"), arches),
-		container.NewVBox(heading("Что диагностируем"), modules),
-	)
-	top := container.NewVBox(title, subtitle, widget.NewSeparator(), form, choices, offline,
-		explanation("При включении используются только ранее скачанные программы. Если нужной программы нет, сборка не завершится."),
-		partial)
+	hostHeading := heading("Где запускается диагностика")
+	archHeading := heading("Архитектура устройства запуска")
+	moduleHeading := heading("Что диагностируем")
+	choices := container.NewGridWithColumns(3, container.NewVBox(hostHeading, systems), container.NewVBox(archHeading, arches), container.NewVBox(moduleHeading, modules))
+	top := container.NewVBox(container.NewBorder(nil, nil, title, languageSelect), subtitle, widget.NewSeparator(), form, choices, offline, offlineHint, partial)
+	languageSelect.OnChanged = func(value string) {
+		next := languageFrom(value)
+		if busy || next == language {
+			return
+		}
+		updating = true
+		// Save stable identifiers before replacing visible labels.
+		profile := selectedProfile()
+		hostKeys := keys(systems.Selected, currentSystems)
+		moduleKeys := keys(modules.Selected, currentModules)
+		archKeys := keys(arches.Selected, currentArches)
+		selectedTab := tabs.SelectedIndex()
+		language = next
+		e.Language = next
+		a.Preferences().SetString("language", string(next))
+		currentProfiles = translatedLabels(next, profileLabels)
+		currentSystems = translatedLabels(next, systemLabels)
+		currentModules = translatedLabels(next, moduleLabels)
+		currentArches = translatedLabels(next, archLabels)
+		profiles.SetOptions(labels(profileOrder, currentProfiles))
+		profiles.SetSelected(currentProfiles[profile])
+		systems.Options = labels(systemOrder, currentSystems)
+		systems.SetSelected(labels(hostKeys, currentSystems))
+		modules.Options = labels(moduleOrder, currentModules)
+		modules.SetSelected(labels(moduleKeys, currentModules))
+		arches.Options = labels(archOrder, currentArches)
+		arches.SetSelected(labels(archKeys, currentArches))
+		w.SetTitle(t("Devcheck — подготовка диагностической флешки"))
+		out.SetPlaceHolder(t("Новый каталог на флешке или диске"))
+		outButton.SetText(t("Обзор…"))
+		cacheButton.SetText(t("Обзор…"))
+		offline.SetText(t("Не скачивать недостающие программы"))
+		partial.SetText(t("Разрешить неполный комплект"))
+		build.SetText(t("Собрать комплект"))
+		verify.SetText(t("Проверить комплект"))
+		subtitle.SetText(t("Сейчас вы готовите комплект. Позже запускайте диагностику на выбранных ниже устройствах — интернет для неё не нужен."))
+		cacheHint.SetText(t("На компьютере подготовки. Уже скачанные программы повторно не загружаются; нужные копируются в готовый комплект."))
+		offlineHint.SetText(t("При включении используются только ранее скачанные программы. Если нужной программы нет, сборка не завершится."))
+		formItems[0].Text = t("Готовый профиль")
+		formItems[1].Text = t("Куда сохранить комплект")
+		formItems[2].Text = t("Папка хранения скачанных программ")
+		form.Refresh()
+		hostHeading.SetText(t("Где запускается диагностика"))
+		archHeading.SetText(t("Архитектура устройства запуска"))
+		moduleHeading.SetText(t("Что диагностируем"))
+		tabs.SetItems([]*container.TabItem{container.NewTabItem(t("План и ограничения"), planScroll), container.NewTabItem(t("Журнал"), logScroll)})
+		tabs.SelectIndex(selectedTab)
+		status.SetText(statusMessage.render(language))
+		renderLog()
+		updating = false
+		apply()
+		top.Refresh()
+	}
 
 	bottom := container.NewVBox(status, progress, container.NewHBox(layout.NewSpacer(), verify, build))
 	configScroll := container.NewVScroll(top)
@@ -334,12 +437,11 @@ func gui(e *Engine) error {
 	w.SetContent(container.NewPadded(container.NewBorder(nil, bottom, nil, nil, split)))
 	w.SetCloseIntercept(func() {
 		if busy {
-			dialog.ShowInformation("Сборка выполняется", "Закройте окно после завершения операции.", w)
+			showInfo("Сборка выполняется", t("Закройте окно после завершения операции."))
 			return
 		}
 		w.SetCloseIntercept(nil)
 		w.Close()
 	})
-	w.ShowAndRun()
-	return nil
+	return w
 }
