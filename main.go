@@ -2,9 +2,9 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -15,18 +15,23 @@ import (
 )
 
 type Check struct {
-	Name   string `json:"name"`
-	Source string `json:"source"`
-	Status string `json:"status"`
-	Output string `json:"output,omitempty"`
-	Error  string `json:"error,omitempty"`
+	Name      string `json:"name"`
+	Source    string `json:"source"`
+	Status    string `json:"status"`
+	Output    string `json:"-"`
+	RawFile   string `json:"raw_file,omitempty"`
+	Truncated bool   `json:"truncated,omitempty"`
+	Error     string `json:"error,omitempty"`
 }
 type Report struct {
-	Schema       int     `json:"schema"`
-	Platform     string  `json:"platform"`
-	Architecture string  `json:"architecture"`
-	Time         string  `json:"time"`
-	Checks       []Check `json:"checks"`
+	Schema       int            `json:"schema"`
+	Platform     string         `json:"platform"`
+	Architecture string         `json:"architecture"`
+	Time         string         `json:"time"`
+	Version      string         `json:"version"`
+	Checks       []Check        `json:"checks"`
+	Data         map[string]any `json:"data"`
+	Findings     []Finding      `json:"findings"`
 }
 type candidate struct {
 	name string
@@ -43,7 +48,9 @@ func run(c candidate) Check {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	defer cancel()
-	b, err := exec.CommandContext(ctx, c.name, c.args...).CombinedOutput()
+	command := exec.CommandContext(ctx, c.name, c.args...)
+	command.Env = append(os.Environ(), "LC_ALL=C", "LANG=C")
+	b, err := command.CombinedOutput()
 	r.Output = strings.ToValidUTF8(string(b), "�")
 	if len(r.Output) > 1024*1024 {
 		r.Output = r.Output[:1024*1024]
@@ -51,6 +58,7 @@ func run(c candidate) Check {
 			r.Output = r.Output[:len(r.Output)-1]
 		}
 		r.Output += "\n[truncated]"
+		r.Truncated = true
 	}
 	if err != nil {
 		r.Status = "failed"
@@ -80,10 +88,13 @@ func (r *Report) file(n, p string) {
 		x.Error = e.Error()
 	} else {
 		defer f.Close()
-		b := make([]byte, 1024*1024)
-		k, e := f.Read(b)
-		x.Output = strings.ToValidUTF8(string(b[:k]), "�")
-		if e != nil && k == 0 {
+		b, e := io.ReadAll(io.LimitReader(f, 1024*1024+1))
+		if len(b) > 1024*1024 {
+			b = b[:1024*1024]
+			x.Truncated = true
+		}
+		x.Output = strings.ToValidUTF8(string(b), "�")
+		if e != nil {
 			x.Status = "failed"
 			x.Error = e.Error()
 		}
@@ -103,7 +114,11 @@ func (r *Report) linux(raw bool) {
 	r.add("network", cmd("ip", "-br", "link"), cmd("ifconfig", "-a"), cmd("cat", "/proc/net/dev"))
 	r.add("temperatures", cmd("sensors"))
 	r.add("smart_devices", cmd("smartctl", "--scan-open"))
-	for _, pattern := range []string{"/sys/class/thermal/thermal_zone*/type", "/sys/class/thermal/thermal_zone*/temp", "/sys/class/hwmon/hwmon*/temp*_input", "/sys/class/power_supply/*/capacity", "/sys/class/power_supply/*/status", "/sys/class/power_supply/*/energy_full*", "/sys/class/power_supply/*/charge_full*", "/sys/class/power_supply/*/cycle_count"} {
+	r.collectSMART()
+	r.add("processes", cmd("ps", "-eo", "pid,rss,comm", "--sort=-rss"))
+	r.file("memory_pressure", "/proc/pressure/memory")
+	r.file("vmstat", "/proc/vmstat")
+	for _, pattern := range []string{"/sys/class/thermal/thermal_zone*/type", "/sys/class/thermal/thermal_zone*/temp", "/sys/class/hwmon/hwmon*/name", "/sys/class/hwmon/hwmon*/temp*_label", "/sys/class/hwmon/hwmon*/temp*_input", "/sys/class/hwmon/hwmon*/temp*_crit", "/sys/class/power_supply/*/type", "/sys/class/power_supply/*/capacity", "/sys/class/power_supply/*/status", "/sys/class/power_supply/*/energy_full*", "/sys/class/power_supply/*/charge_full*", "/sys/class/power_supply/*/cycle_count"} {
 		paths, _ := filepath.Glob(pattern)
 		for _, p := range paths {
 			r.file("sensor", p)
@@ -161,7 +176,7 @@ func main() {
 	serial := flag.String("serial", "", "ADB serial")
 	raw := flag.Bool("raw", false, "include logs that may contain personal data")
 	flag.Parse()
-	r := Report{Schema: 1, Platform: runtime.GOOS, Architecture: runtime.GOARCH, Time: time.Now().UTC().Format(time.RFC3339), Checks: []Check{}}
+	r := Report{Schema: 2, Version: version, Platform: runtime.GOOS, Architecture: runtime.GOARCH, Time: time.Now().UTC().Format(time.RFC3339), Checks: []Check{}}
 	if *android {
 		r.android(*adb, *serial, *raw)
 	} else {
@@ -183,20 +198,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, e)
 		os.Exit(1)
 	}
-	b, e := json.MarshalIndent(r, "", "  ")
-	if e != nil {
-		panic(e)
-	}
-	if e = os.WriteFile(filepath.Join(dir, "report.json"), b, 0600); e != nil {
-		fmt.Fprintln(os.Stderr, e)
-		os.Exit(1)
-	}
-	var t strings.Builder
-	fmt.Fprintf(&t, "devcheck | %s %s | %s\n", r.Platform, r.Architecture, r.Time)
-	for _, x := range r.Checks {
-		fmt.Fprintf(&t, "\n=== %s [%s] ===\n%s\n%s\n%s\n", x.Name, x.Status, x.Source, x.Output, x.Error)
-	}
-	if e = os.WriteFile(filepath.Join(dir, "report.txt"), []byte(t.String()), 0600); e != nil {
+	if e = writeReport(dir, &r); e != nil {
 		fmt.Fprintln(os.Stderr, e)
 		os.Exit(1)
 	}
